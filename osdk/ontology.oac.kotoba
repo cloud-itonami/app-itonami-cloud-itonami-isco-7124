@@ -1,0 +1,122 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isco-7124
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.insulationcrewsitecoordination.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isco-7124")
+  (:iri-base "https://itonami.cloud/ns/insulation-crew-site-coordination#")
+
+  (class :insulation-crew-site-coordination/InsulationCrewMember
+    (:extends [:kotoba/Resource])
+    (:implements [:insulation-crew-site-coordination/DomainGovernedArtifact])
+    (:primary-key :insulation-crew-site-coordination/entityId)
+    (:required [:insulation-crew-site-coordination/entityId :insulation-crew-site-coordination/shimei :insulation-crew-site-coordination/qualificationLevel :insulation-crew-site-coordination/respiratoryCertified :insulation-crew-site-coordination/lastSafetyTraining])
+    (:invariant "The actor must follow the pipeline :intake -> :advise -> :govern -> :decide -> :commit with :request-approval and :hold as gated branches.")
+    (:meaning "governed-actor"))
+
+  (class :insulation-crew-site-coordination/JobSite
+    (:extends [:kotoba/Resource])
+    (:implements [:insulation-crew-site-coordination/DomainGovernedArtifact])
+    (:primary-key :insulation-crew-site-coordination/entityId)
+    (:required [:insulation-crew-site-coordination/entityId :insulation-crew-site-coordination/siteName :insulation-crew-site-coordination/surfaceAreaSquareMeters :insulation-crew-site-coordination/hazardLevel :insulation-crew-site-coordination/activeFrom])
+    (:invariant "Advisor output must be consumed by the governor before any decide stage is reached.")
+    (:meaning "advisory-node"))
+
+  (class :insulation-crew-site-coordination/SupplyOrder
+    (:extends [:kotoba/Resource])
+    (:implements [:insulation-crew-site-coordination/DomainGovernedArtifact])
+    (:primary-key :insulation-crew-site-coordination/entityId)
+    (:required [:insulation-crew-site-coordination/entityId :insulation-crew-site-coordination/materialType :insulation-crew-site-coordination/quantityUnits :insulation-crew-site-coordination/estimatedCost :insulation-crew-site-coordination/orderedAt])
+    (:invariant "No decision may be committed without passing through the governor; hard constraints trigger :hold.")
+    (:meaning "governance-gate"))
+
+  (class :insulation-crew-site-coordination/SafetyIncident
+    (:extends [:kotoba/Resource])
+    (:implements [:insulation-crew-site-coordination/DomainGovernedArtifact])
+    (:primary-key :insulation-crew-site-coordination/entityId)
+    (:required [:insulation-crew-site-coordination/entityId :insulation-crew-site-coordination/incidentType :insulation-crew-site-coordination/severityScore :insulation-crew-site-coordination/occurredAt :insulation-crew-site-coordination/resolved])
+    (:invariant "All supply and scheduling decisions must satisfy the physics.edn solver constraints before commit.")
+    (:meaning "process-physics-constraint"))
+
+  (class :insulation-crew-site-coordination/GovernorDecision
+    (:extends [:kotoba/Resource])
+    (:implements [:insulation-crew-site-coordination/DomainGovernedArtifact])
+    (:primary-key :insulation-crew-site-coordination/entityId)
+    (:required [:insulation-crew-site-coordination/entityId :insulation-crew-site-coordination/decisionCode :insulation-crew-site-coordination/confidenceScore :insulation-crew-site-coordination/decidedAt :insulation-crew-site-coordination/requiresHumanApproval])
+    (:invariant "Every pipeline stage transition must produce exactly one immutable ledger entry; entries are append-only.")
+    (:meaning "immutable-record-store"))
+
+  (class :insulation-crew-site-coordination/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:insulation-crew-site-coordination/DomainGovernedArtifact])
+    (:primary-key :insulation-crew-site-coordination/entityId)
+    (:required [:insulation-crew-site-coordination/entityId :insulation-crew-site-coordination/pipelineStage :insulation-crew-site-coordination/actorId :insulation-crew-site-coordination/recordedAt :insulation-crew-site-coordination/immutable])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "An immutable audit record capturing state transitions in the actor pipeline."))
+
+  (relation :insulation-crew-site-coordination/assignedToJobSite
+    (:from :insulation-crew-site-coordination/InsulationCrewMember)
+    (:to :insulation-crew-site-coordination/JobSite)
+    (:foreign-key :insulation-crew-site-coordination/entityId))
+
+  (relation :insulation-crew-site-coordination/suppliesJobSite
+    (:from :insulation-crew-site-coordination/SupplyOrder)
+    (:to :insulation-crew-site-coordination/JobSite)
+    (:foreign-key :insulation-crew-site-coordination/entityId))
+
+  (relation :insulation-crew-site-coordination/occurredAtJobSite
+    (:from :insulation-crew-site-coordination/SafetyIncident)
+    (:to :insulation-crew-site-coordination/JobSite)
+    (:foreign-key :insulation-crew-site-coordination/entityId))
+
+  (relation :insulation-crew-site-coordination/governedDecision
+    (:from :insulation-crew-site-coordination/GovernorDecision)
+    (:to :insulation-crew-site-coordination/JobSite)
+    (:foreign-key :insulation-crew-site-coordination/entityId))
+
+  (relation :insulation-crew-site-coordination/loggedInLedger
+    (:from :insulation-crew-site-coordination/GovernorDecision)
+    (:to :insulation-crew-site-coordination/AuditLedgerEntry)
+    (:foreign-key :insulation-crew-site-coordination/entityId))
+
+  (action :insulation-crew-site-coordination/register-crew-member
+    (:target :insulation-crew-site-coordination/InsulationCrewMember)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create a new crew member record with qualification and certification data."))
+
+  (action :insulation-crew-site-coordination/open-job-site
+    (:target :insulation-crew-site-coordination/JobSite)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Initialize a new job site with surface area, hazard level, and start date."))
+
+  (action :insulation-crew-site-coordination/place-supply-order
+    (:target :insulation-crew-site-coordination/SupplyOrder)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Record a new insulation material or equipment procurement order."))
+
+  (action :insulation-crew-site-coordination/report-safety-incident
+    (:target :insulation-crew-site-coordination/SafetyIncident)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Log a safety event or near-miss with severity and type classification."))
+
+  (action :insulation-crew-site-coordination/render-governor-decision
+    (:target :insulation-crew-site-coordination/GovernorDecision)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Produce a governor decision record with confidence score and approval requirement."))
+
+  (action :insulation-crew-site-coordination/append-audit-entry
+    (:target :insulation-crew-site-coordination/AuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Append an immutable audit record to the ledger for a pipeline stage transition."))
+
+)
